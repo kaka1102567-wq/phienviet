@@ -1,0 +1,533 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phiên Việt — Chuyển giọng nói thành văn bản</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        brand: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            200: '#bfdbfe',
+                            300: '#93c5fd',
+                            400: '#60a5fa',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                            800: '#1e40af',
+                            900: '#1e3a8a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        [x-cloak] { display: none !important; }
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse-bar { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+        .pulse-bar { animation: pulse-bar 1.5s ease-in-out infinite; }
+        .drag-over { border-color: #3b82f6 !important; background-color: #eff6ff !important; }
+    </style>
+</head>
+<body class="bg-gray-50 min-h-screen" x-data="phienViet()" x-cloak>
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-50">
+        <div class="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 bg-brand-600 rounded-xl flex items-center justify-center">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 01-3-3V5a3 3 0 116 0v6a3 3 0 01-3 3z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-xl font-bold text-gray-900">Phiên Việt</h1>
+                    <p class="text-xs text-gray-500">Chuyển giọng nói thành văn bản</p>
+                </div>
+            </div>
+            <div class="text-sm text-gray-400">
+                <span x-text="tasks.length"></span> tác vụ
+            </div>
+        </div>
+    </header>
+
+    <!-- Model Loading Banner -->
+    <div x-show="!modelReady" class="bg-amber-50 border-b border-amber-200">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center gap-3">
+            <svg class="w-5 h-5 text-amber-500 animate-spin flex-shrink-0" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+            </svg>
+            <p class="text-sm text-amber-700">Đang tải model Whisper (lần đầu có thể mất vài phút)... Bạn vẫn có thể sử dụng giao diện.</p>
+        </div>
+    </div>
+
+    <main class="max-w-5xl mx-auto px-4 py-8 space-y-8">
+
+        <!-- Input Section -->
+        <section class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-6">
+
+            <!-- URL Input -->
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Dán đường dẫn video</label>
+                <textarea
+                    x-model="urlInput"
+                    rows="4"
+                    class="w-full border border-gray-300 rounded-xl px-4 py-3 text-sm focus:ring-2 focus:ring-brand-500 focus:border-brand-500 transition resize-none placeholder-gray-400"
+                    placeholder="Dán URL video (mỗi dòng một URL)&#10;&#10;Ví dụ:&#10;https://youtube.com/watch?v=...&#10;https://tiktok.com/@user/video/..."
+                ></textarea>
+            </div>
+
+            <!-- File Upload -->
+            <div>
+                <label class="block text-sm font-semibold text-gray-700 mb-2">Hoặc tải lên tệp</label>
+                <div
+                    class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center cursor-pointer hover:border-brand-400 hover:bg-brand-50/30 transition"
+                    @click="$refs.fileInput.click()"
+                    @dragover.prevent="$el.classList.add('drag-over')"
+                    @dragleave.prevent="$el.classList.remove('drag-over')"
+                    @drop.prevent="handleDrop($event); $el.classList.remove('drag-over')"
+                >
+                    <svg class="w-8 h-8 mx-auto text-gray-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/>
+                    </svg>
+                    <p class="text-sm text-gray-500">Kéo thả hoặc <span class="text-brand-600 font-medium">chọn tệp</span></p>
+                    <p class="text-xs text-gray-400 mt-1">MP3, WAV, MP4, MKV, WebM, OGG, FLAC...</p>
+                </div>
+                <input type="file" x-ref="fileInput" class="hidden" accept="audio/*,video/*" @change="uploadFile($event)" multiple>
+            </div>
+
+            <!-- Options -->
+            <div class="border-t border-gray-100 pt-5">
+                <p class="text-sm font-semibold text-gray-700 mb-3">Tùy chọn</p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                    <!-- Timestamps -->
+                    <label class="flex items-center gap-3 cursor-pointer group">
+                        <div class="relative">
+                            <input type="checkbox" x-model="options.timestamps" class="sr-only peer">
+                            <div class="w-10 h-6 bg-gray-200 rounded-full peer-checked:bg-brand-600 transition"></div>
+                            <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow peer-checked:translate-x-4 transition"></div>
+                        </div>
+                        <span class="text-sm text-gray-700 group-hover:text-gray-900">Mốc thời gian</span>
+                    </label>
+
+                    <!-- Speaker ID -->
+                    <label class="flex items-center gap-3 cursor-pointer group">
+                        <div class="relative">
+                            <input type="checkbox" x-model="options.speaker_id" class="sr-only peer">
+                            <div class="w-10 h-6 bg-gray-200 rounded-full peer-checked:bg-brand-600 transition"></div>
+                            <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow peer-checked:translate-x-4 transition"></div>
+                        </div>
+                        <span class="text-sm text-gray-700 group-hover:text-gray-900">Nhận diện người nói</span>
+                    </label>
+
+                    <!-- Confidence -->
+                    <label class="flex items-center gap-3 cursor-pointer group">
+                        <div class="relative">
+                            <input type="checkbox" x-model="options.confidence_marks" class="sr-only peer">
+                            <div class="w-10 h-6 bg-gray-200 rounded-full peer-checked:bg-brand-600 transition"></div>
+                            <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow peer-checked:translate-x-4 transition"></div>
+                        </div>
+                        <span class="text-sm text-gray-700 group-hover:text-gray-900">Đánh dấu độ tin cậy</span>
+                    </label>
+
+                    <!-- Translate -->
+                    <div class="flex items-center gap-3">
+                        <label class="flex items-center gap-3 cursor-pointer group">
+                            <div class="relative">
+                                <input type="checkbox" x-model="translateEnabled" class="sr-only peer">
+                                <div class="w-10 h-6 bg-gray-200 rounded-full peer-checked:bg-brand-600 transition"></div>
+                                <div class="absolute left-0.5 top-0.5 w-5 h-5 bg-white rounded-full shadow peer-checked:translate-x-4 transition"></div>
+                            </div>
+                            <span class="text-sm text-gray-700 group-hover:text-gray-900">Dịch sang tiếng Việt</span>
+                        </label>
+                        <select
+                            x-model="translateLang"
+                            x-show="translateEnabled"
+                            class="text-sm border border-gray-300 rounded-lg px-2 py-1 focus:ring-2 focus:ring-brand-500"
+                        >
+                            <option value="en">Tiếng Anh</option>
+                            <option value="zh">Tiếng Trung</option>
+                            <option value="ko">Tiếng Hàn</option>
+                            <option value="ja">Tiếng Nhật</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Submit -->
+            <button
+                @click="submitUrls()"
+                :disabled="isSubmitting || !urlInput.trim()"
+                class="w-full bg-brand-600 hover:bg-brand-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-xl transition flex items-center justify-center gap-2"
+            >
+                <svg x-show="isSubmitting" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                </svg>
+                <span x-text="isSubmitting ? 'Đang gửi...' : 'Bắt đầu phiên âm'"></span>
+            </button>
+        </section>
+
+        <!-- Task List -->
+        <section x-show="tasks.length > 0" class="space-y-3">
+            <h2 class="text-lg font-semibold text-gray-800">Danh sách tác vụ</h2>
+
+            <template x-for="task in tasks" :key="task.id">
+                <div
+                    class="bg-white rounded-xl border border-gray-200 p-4 shadow-sm fade-in cursor-pointer hover:border-brand-300 transition"
+                    @click="task.status === 'completed' && viewResult(task.id)"
+                >
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="flex items-center gap-2 min-w-0 flex-1">
+                            <!-- Status icon -->
+                            <template x-if="task.status === 'completed'">
+                                <span class="flex-shrink-0 w-6 h-6 bg-green-100 text-green-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/></svg>
+                                </span>
+                            </template>
+                            <template x-if="task.status === 'failed'">
+                                <span class="flex-shrink-0 w-6 h-6 bg-red-100 text-red-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"/></svg>
+                                </span>
+                            </template>
+                            <template x-if="!['completed','failed'].includes(task.status)">
+                                <span class="flex-shrink-0 w-6 h-6 bg-brand-100 text-brand-600 rounded-full flex items-center justify-center">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path>
+                                    </svg>
+                                </span>
+                            </template>
+                            <span class="text-sm text-gray-800 truncate" x-text="task.source"></span>
+                        </div>
+                        <span
+                            class="text-xs font-medium px-2 py-0.5 rounded-full flex-shrink-0"
+                            :class="{
+                                'bg-gray-100 text-gray-600': task.status === 'queued',
+                                'bg-blue-100 text-blue-700': ['downloading','transcribing','postprocessing'].includes(task.status),
+                                'bg-green-100 text-green-700': task.status === 'completed',
+                                'bg-red-100 text-red-700': task.status === 'failed',
+                            }"
+                            x-text="task.message"
+                        ></span>
+                    </div>
+
+                    <!-- Progress bar -->
+                    <div x-show="!['completed','failed'].includes(task.status)" class="w-full bg-gray-100 rounded-full h-1.5 overflow-hidden">
+                        <div
+                            class="h-full bg-brand-500 rounded-full transition-all duration-500 pulse-bar"
+                            :style="`width: ${task.progress * 100}%`"
+                        ></div>
+                    </div>
+
+                    <!-- Error message -->
+                    <p x-show="task.status === 'failed' && task.error" class="text-xs text-red-500 mt-1" x-text="task.error"></p>
+
+                    <!-- Click hint -->
+                    <p x-show="task.status === 'completed'" class="text-xs text-gray-400 mt-1">Nhấn để xem kết quả</p>
+                </div>
+            </template>
+        </section>
+
+        <!-- Result Viewer -->
+        <section x-show="activeResult" x-cloak class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden fade-in">
+            <div class="border-b border-gray-100 px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-semibold text-gray-800">Kết quả phiên âm</h2>
+                    <p class="text-xs text-gray-500" x-show="activeResult">
+                        <span x-text="activeResult?.language?.toUpperCase()"></span>
+                        &middot;
+                        <span x-text="activeResult?.duration ? formatDuration(activeResult.duration) : ''"></span>
+                        &middot;
+                        <span x-text="activeResult?.segments?.length + ' đoạn'"></span>
+                    </p>
+                </div>
+                <button @click="activeResult = null; activeTaskId = null" class="text-gray-400 hover:text-gray-600 p-1">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <!-- Export Buttons -->
+            <div class="px-6 py-3 border-b border-gray-100 flex items-center gap-2 flex-wrap">
+                <span class="text-xs text-gray-500 mr-1">Xuất file:</span>
+                <template x-for="fmt in ['txt', 'srt', 'docx', 'json']" :key="fmt">
+                    <button
+                        @click="exportAs(fmt)"
+                        class="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-brand-50 hover:border-brand-400 hover:text-brand-700 transition"
+                        x-text="fmt.toUpperCase()"
+                    ></button>
+                </template>
+                <div class="flex-1"></div>
+                <button
+                    @click="copyText()"
+                    class="px-3 py-1.5 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-100 transition flex items-center gap-1"
+                >
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                    <span x-text="copied ? 'Đã sao chép!' : 'Sao chép'"></span>
+                </button>
+            </div>
+
+            <!-- Text Content -->
+            <div class="px-6 py-4 max-h-[600px] overflow-y-auto">
+                <div class="space-y-2">
+                    <template x-for="seg in activeResult?.segments || []" :key="seg.index">
+                        <div class="group">
+                            <div class="flex gap-2">
+                                <span
+                                    x-show="activeResult.options.timestamps"
+                                    class="text-xs text-gray-400 font-mono whitespace-nowrap pt-0.5 flex-shrink-0"
+                                    x-text="formatTime(seg.start) + ' → ' + formatTime(seg.end)"
+                                ></span>
+                                <span
+                                    x-show="activeResult.options.speaker_id && seg.speaker"
+                                    class="text-xs text-brand-600 font-semibold whitespace-nowrap pt-0.5 flex-shrink-0"
+                                    x-text="seg.speaker + ':'"
+                                ></span>
+                                <p class="text-sm text-gray-800 leading-relaxed" x-text="seg.text"></p>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="text-center py-6 text-xs text-gray-400">
+        Phiên Việt &mdash; Powered by faster-whisper &amp; Claude
+    </footer>
+
+    <script>
+    function phienViet() {
+        return {
+            urlInput: '',
+            tasks: [],
+            activeTaskId: null,
+            activeResult: null,
+            copied: false,
+            isSubmitting: false,
+            translateEnabled: false,
+            translateLang: 'en',
+            modelReady: false,
+            options: {
+                timestamps: true,
+                speaker_id: false,
+                translate: null,
+                confidence_marks: false,
+            },
+
+            init() {
+                this.checkModelStatus();
+            },
+
+            async checkModelStatus() {
+                try {
+                    const res = await fetch('/api/status');
+                    const data = await res.json();
+                    this.modelReady = data.model_ready;
+                    if (!this.modelReady) {
+                        setTimeout(() => this.checkModelStatus(), 3000);
+                    }
+                } catch {
+                    setTimeout(() => this.checkModelStatus(), 5000);
+                }
+            },
+
+            getOptions() {
+                return {
+                    ...this.options,
+                    translate: this.translateEnabled ? this.translateLang : null,
+                };
+            },
+
+            async submitUrls() {
+                const urls = this.urlInput.split('\n').map(u => u.trim()).filter(u => u.length > 0);
+                if (!urls.length) return;
+
+                this.isSubmitting = true;
+                try {
+                    const res = await fetch('/api/transcribe', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ urls, options: this.getOptions() }),
+                    });
+                    if (!res.ok) {
+                        const err = await res.json();
+                        alert(err.detail || 'Lỗi khi gửi yêu cầu');
+                        return;
+                    }
+                    const data = await res.json();
+                    for (const t of data.tasks) {
+                        this.tasks.unshift({
+                            id: t.task_id,
+                            source: t.url,
+                            status: 'queued',
+                            progress: 0,
+                            message: 'Đang chờ...',
+                            error: null,
+                        });
+                        this.listenToTask(t.task_id);
+                    }
+                    this.urlInput = '';
+                } catch (e) {
+                    alert('Lỗi kết nối: ' + e.message);
+                } finally {
+                    this.isSubmitting = false;
+                }
+            },
+
+            async uploadFile(event) {
+                const files = event.target.files;
+                if (!files.length) return;
+
+                for (const file of files) {
+                    const formData = new FormData();
+                    formData.append('file', file);
+                    formData.append('options', JSON.stringify(this.getOptions()));
+
+                    try {
+                        const res = await fetch('/api/upload', { method: 'POST', body: formData });
+                        if (!res.ok) {
+                            const err = await res.json();
+                            alert(err.detail || 'Lỗi khi tải lên');
+                            continue;
+                        }
+                        const data = await res.json();
+                        this.tasks.unshift({
+                            id: data.task_id,
+                            source: data.source || file.name,
+                            status: 'queued',
+                            progress: 0,
+                            message: 'Đang chờ...',
+                            error: null,
+                        });
+                        this.listenToTask(data.task_id);
+                    } catch (e) {
+                        alert('Lỗi tải lên: ' + e.message);
+                    }
+                }
+                event.target.value = '';
+            },
+
+            handleDrop(event) {
+                const files = event.dataTransfer.files;
+                if (!files.length) return;
+                // Reuse upload logic
+                const fakeEvent = { target: { files, value: '' } };
+                this.uploadFile(fakeEvent);
+            },
+
+            listenToTask(taskId) {
+                const es = new EventSource(`/api/tasks/${taskId}/events`);
+
+                es.addEventListener('progress', (e) => {
+                    const data = JSON.parse(e.data);
+                    const task = this.tasks.find(t => t.id === taskId);
+                    if (task) {
+                        task.status = data.status;
+                        task.progress = data.progress;
+                        task.message = data.message;
+                    }
+                });
+
+                es.addEventListener('complete', () => {
+                    const task = this.tasks.find(t => t.id === taskId);
+                    if (task) {
+                        task.status = 'completed';
+                        task.progress = 1.0;
+                        task.message = 'Hoàn tất!';
+                    }
+                    es.close();
+                });
+
+                es.addEventListener('error', (e) => {
+                    try {
+                        const data = JSON.parse(e.data);
+                        const task = this.tasks.find(t => t.id === taskId);
+                        if (task) {
+                            task.status = 'failed';
+                            task.error = data.error;
+                            task.message = 'Thất bại';
+                        }
+                    } catch {}
+                    es.close();
+                });
+
+                es.onerror = () => {
+                    es.close();
+                };
+            },
+
+            async viewResult(taskId) {
+                try {
+                    const res = await fetch(`/api/tasks/${taskId}`);
+                    const data = await res.json();
+                    this.activeResult = data.result;
+                    this.activeTaskId = taskId;
+                } catch (e) {
+                    alert('Lỗi tải kết quả: ' + e.message);
+                }
+            },
+
+            exportAs(fmt) {
+                if (this.activeTaskId) {
+                    window.open(`/api/tasks/${this.activeTaskId}/export/${fmt}`, '_blank');
+                }
+            },
+
+            async copyText() {
+                if (!this.activeResult) return;
+                const text = this.activeResult.segments.map(s => s.text).join('\n');
+                try {
+                    await navigator.clipboard.writeText(text);
+                    this.copied = true;
+                    setTimeout(() => this.copied = false, 2000);
+                } catch {
+                    // Fallback
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    document.body.appendChild(ta);
+                    ta.select();
+                    document.execCommand('copy');
+                    document.body.removeChild(ta);
+                    this.copied = true;
+                    setTimeout(() => this.copied = false, 2000);
+                }
+            },
+
+            formatTime(seconds) {
+                if (seconds == null) return '';
+                const h = Math.floor(seconds / 3600);
+                const m = Math.floor((seconds % 3600) / 60);
+                const s = Math.floor(seconds % 60);
+                if (h > 0) return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+                return `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+            },
+
+            formatDuration(seconds) {
+                if (seconds == null) return '';
+                const h = Math.floor(seconds / 3600);
+                const m = Math.floor((seconds % 3600) / 60);
+                const s = Math.floor(seconds % 60);
+                let parts = [];
+                if (h > 0) parts.push(h + ' giờ');
+                if (m > 0) parts.push(m + ' phút');
+                parts.push(s + ' giây');
+                return parts.join(' ');
+            },
+        };
+    }
+    </script>
+</body>
+</html>
