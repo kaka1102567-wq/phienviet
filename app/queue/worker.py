@@ -140,7 +140,7 @@ async def process_task(
     result_path = settings.results_dir / f"{task_id}.json"
     result_path.write_text(
         json.dumps(result.model_dump(), ensure_ascii=False, indent=2, default=str),
-        encoding="utf-8",
+        encoding="utf-8-sig",
     )
 
     tm.update_task(

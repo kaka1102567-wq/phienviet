@@ -55,7 +55,7 @@ class TxtExporter(BaseExporter):
                 prefix += f"{seg.speaker}: "
             lines.append(prefix + seg.text)
 
-        content = "\n".join(lines).encode("utf-8")
+        content = "\n".join(lines).encode("utf-8-sig")
         return content, "text/plain; charset=utf-8", f"phienviet_{result.task_id[:8]}.txt"
 
 
@@ -74,8 +74,8 @@ class SrtExporter(BaseExporter):
             )
             blocks.append(block)
 
-        content = "\n".join(blocks).encode("utf-8")
-        return content, "application/x-subrip", f"phienviet_{result.task_id[:8]}.srt"
+        content = "\n".join(blocks).encode("utf-8-sig")
+        return content, "application/x-subrip; charset=utf-8", f"phienviet_{result.task_id[:8]}.srt"
 
 
 class DocxExporter(BaseExporter):
@@ -115,8 +115,8 @@ class DocxExporter(BaseExporter):
 class JsonExporter(BaseExporter):
     def export(self, result: TranscriptionResult) -> tuple[bytes, str, str]:
         data = result.model_dump()
-        content = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
-        return content, "application/json", f"phienviet_{result.task_id[:8]}.json"
+        content = json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8-sig")
+        return content, "application/json; charset=utf-8", f"phienviet_{result.task_id[:8]}.json"
 
 
 _EXPORTERS = {

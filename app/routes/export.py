@@ -24,5 +24,8 @@ async def export_transcription(task_id: str, fmt: str, request: Request):
     return Response(
         content=content,
         media_type=media_type,
-        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Content-Type": f"{media_type}",
+        },
     )
